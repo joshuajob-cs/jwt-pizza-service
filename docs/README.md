@@ -30,6 +30,7 @@ jwt-pizza-service/
     ├── index.js              Entry point: starts the app on port 3000 (or the first command-line argument).
     ├── service.js            Builds the Express app: middleware order, /api routers, /api/docs, 404, error handler.
     ├── endpointHelper.js     StatusCodeError (an error with an HTTP status) and asyncHandler (sends async errors on).
+    ├── pizzaVerifier.js      Checks each pizza JWT against the Factory's public key; a fake one fails the order.
     ├── config.js             NOT COMMITTED. JWT secret, database login, factory URL and API key.
     ├── version.json          The version string shown by GET / and /api/docs (CI replaces it).
     ├── init.js               Command-line tool: `node init.js <name> <email> <password>` creates an admin.

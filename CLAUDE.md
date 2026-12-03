@@ -66,6 +66,8 @@ deployService.sh      scp/ssh deploy to an EC2 host running pm2 (deliverable 1/2
   Every method opens its own connection and `connection.end()`s in a `finally`. There is no pool.
 - **Factory call**: `POST /api/order` posts to `${config.factory.url}/api/order` with the factory
   API key. Responses carry `followLinkToEndChaos` — that's the chaos-testing hook (deliverable 11).
+  The pizza JWT it returns is checked by [src/pizzaVerifier.js](src/pizzaVerifier.js) against the Factory's
+  `/.well-known/jwks.json` key (fetched once); a fake pizza fails the order with a 500 and an error log line.
 
 ### Endpoint map
 

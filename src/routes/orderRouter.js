@@ -9,6 +9,7 @@ const { authRouter } = require('./authRouter.js');
 const { asyncHandler, StatusCodeError } = require('../endpointHelper.js');
 const metrics = require('../metrics.js');
 const logger = require('../logger.js');
+const pizzaVerifier = require('../pizzaVerifier.js');
 
 const orderRouter = express.Router();
 
@@ -102,8 +103,9 @@ orderRouter.get(
  *   1. Save the order (DB.addDinerOrder: INSERT dinerOrder, then per item SELECT menu id + INSERT orderItem).
  *   2. POST the diner and order to the Factory at `${config.factory.url}/api/order`, authenticating with
  *      this service's factory API key (not the user's token).
- *   3. The Factory returns a signed pizza JWT; send `{ order, jwt, followLinkToEndChaos }` back.
- * If the Factory fails, respond 500. The order row stays saved anyway.
+ *   3. The Factory returns a signed pizza JWT; check its signature (pizzaVerifier), then send
+ *      `{ order, jwt, followLinkToEndChaos }` back.
+ * If the Factory fails, or its pizza fails verification, respond 500. The order row stays saved anyway.
  * `followLinkToEndChaos` is the Factory's report URL, used in the chaos-testing deliverable.
  *
  * NOTE: item prices come from the request body as sent by the client; they aren't looked up from the menu.
@@ -131,9 +133,11 @@ orderRouter.post(
       logger.log('error', 'factory', { reqBody, error: error.message });
       return res.status(500).send({ message: 'Failed to fulfill order at factory' });
     }
+    // A yes from the Factory only counts if its pizza is really signed by the Factory (the verifier logs why if not).
+    const made = r.ok && (await pizzaVerifier.verify(j.jwt));
     // The API key is in the headers, which aren't logged.
-    logger.log(r.ok ? 'info' : 'error', 'factory', { reqBody, resBody: JSON.stringify(j) });
-    if (r.ok) {
+    logger.log(made ? 'info' : 'error', 'factory', { reqBody, resBody: JSON.stringify(j) });
+    if (made) {
       res.send({ order, followLinkToEndChaos: j.reportUrl, jwt: j.jwt });
     } else {
       res.status(500).send({ message: 'Failed to fulfill order at factory', followLinkToEndChaos: j.reportUrl });
