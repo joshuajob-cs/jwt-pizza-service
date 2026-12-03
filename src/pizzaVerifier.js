@@ -7,34 +7,43 @@
 const { createPublicKey } = require('crypto');
 const jwt = require('jsonwebtoken');
 const config = require('./config.js');
+const logger = require('./logger.js');
 
 class PizzaVerifier {
   /** The Factory's public keys by key ID (`kid`), from the last fetch. Empty until the first pizza. */
   keys = new Map();
 
-  /** Resolves true if `pizzaJwt` was signed by the Factory, false if not. Never throws. */
+  /** Resolves true if `pizzaJwt` was signed by the Factory, false if not. Never throws; every false is logged with its reason. */
   async verify(pizzaJwt) {
-    try {
-      // The header names the key that signed the pizza. Garbage has no header, so decode gives null.
-      const kid = jwt.decode(pizzaJwt, { complete: true })?.header.kid;
-      if (!kid) {
-        return false;
-      }
-      // A key we haven't seen may be one the Factory rotated in since the last fetch.
-      if (!this.keys.has(kid)) {
+    const kid = keyIdOf(pizzaJwt);
+    if (!kid) {
+      return this.reject('not a JWT');
+    }
+    // A key we haven't seen may be one the Factory rotated in since the last fetch.
+    if (!this.keys.has(kid)) {
+      try {
         await this.fetchKeys();
+      } catch (error) {
+        return this.reject('keys unavailable', error.message);
       }
-      const key = this.keys.get(kid);
-      if (!key) {
-        return false;
-      }
+    }
+    const key = this.keys.get(kid);
+    if (!key) {
+      return this.reject('unknown key', kid);
+    }
+    try {
       // Throws if the signature doesn't match. Only RS256 is accepted, so a pizza can't pick a weaker algorithm.
       jwt.verify(pizzaJwt, key, { algorithms: ['RS256'] });
       return true;
-    } catch {
-      // Bad signature, or the keys couldn't be fetched: either way the pizza can't be trusted.
-      return false;
+    } catch (error) {
+      return this.reject('bad signature', error.message);
     }
+  }
+
+  /** Logs why a pizza was rejected, then answers false. A warning, not an error: the order route's error line is the one that pages. */
+  reject(reason, detail) {
+    logger.log('warn', 'verify', { reason, detail });
+    return false;
   }
 
   /** Replaces the saved keys with the Factory's current set. Throws if the Factory can't be reached. */
@@ -45,6 +54,15 @@ class PizzaVerifier {
     }
     const { keys } = await res.json();
     this.keys = new Map(keys.map((jwk) => [jwk.kid, createPublicKey({ key: jwk, format: 'jwk' })]));
+  }
+}
+
+/** The key ID (`kid`) a pizza's header names, or undefined for anything that isn't a JWT. */
+function keyIdOf(pizzaJwt) {
+  try {
+    return jwt.decode(pizzaJwt, { complete: true })?.header.kid;
+  } catch {
+    return undefined;
   }
 }
 
