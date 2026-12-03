@@ -103,7 +103,7 @@ orderRouter.get(
  *   1. Save the order (DB.addDinerOrder: INSERT dinerOrder, then per item SELECT menu id + INSERT orderItem).
  *   2. POST the diner and order to the Factory at `${config.factory.url}/api/order`, authenticating with
  *      this service's factory API key (not the user's token).
- *   3. The Factory returns a signed pizza JWT; check its signature (pizzaVerifier), then send
+ *   3. The Factory returns a signed pizza JWT; check its signature and that it is this order's (pizzaVerifier), then send
  *      `{ order, jwt, followLinkToEndChaos }` back.
  * If the Factory fails, or its pizza fails verification, respond 500. The order row stays saved anyway.
  * `followLinkToEndChaos` is the Factory's report URL, used in the chaos-testing deliverable.
@@ -133,8 +133,8 @@ orderRouter.post(
       logger.log('error', 'factory', { reqBody, error: error.message });
       return res.status(500).send({ message: 'Failed to fulfill order at factory' });
     }
-    // A yes from the Factory only counts if its pizza is really signed by the Factory (the verifier logs why if not).
-    const made = r.ok && (await pizzaVerifier.verify(j.jwt));
+    // A yes from the Factory only counts if its pizza is signed by the Factory and made for this order (the verifier logs why if not).
+    const made = r.ok && (await pizzaVerifier.verify(j.jwt, { orderId: order.id, dinerId: req.user.id }));
     // The API key is in the headers, which aren't logged.
     logger.log(made ? 'info' : 'error', 'factory', { reqBody, resBody: JSON.stringify(j) });
     if (made) {

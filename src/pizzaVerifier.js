@@ -13,8 +13,11 @@ class PizzaVerifier {
   /** The Factory's public keys by key ID (`kid`), from the last fetch. Empty until the first pizza. */
   keys = new Map();
 
-  /** Resolves true if `pizzaJwt` was signed by the Factory, false if not. Never throws; every false is logged with its reason. */
-  async verify(pizzaJwt) {
+  /**
+   * Resolves true if `pizzaJwt` was signed by the Factory and is the pizza for `expected` ({ orderId, dinerId }),
+   * false if not. Never throws; every false is logged with its reason.
+   */
+  async verify(pizzaJwt, expected) {
     const kid = keyIdOf(pizzaJwt);
     if (!kid) {
       return this.reject('not a JWT');
@@ -31,13 +34,19 @@ class PizzaVerifier {
     if (!key) {
       return this.reject('unknown key', kid);
     }
+    let pizza;
     try {
       // Throws if the signature doesn't match. Only RS256 is accepted, so a pizza can't pick a weaker algorithm.
-      jwt.verify(pizzaJwt, key, { algorithms: ['RS256'] });
-      return true;
+      pizza = jwt.verify(pizzaJwt, key, { algorithms: ['RS256'] });
     } catch (error) {
       return this.reject('bad signature', error.message);
     }
+    // A real Factory pizza, but it must also be the one made for this order and this diner.
+    const found = { orderId: pizza.order?.id, dinerId: pizza.diner?.id };
+    if (found.orderId !== expected.orderId || found.dinerId !== expected.dinerId) {
+      return this.reject('wrong order', JSON.stringify({ expected, found }));
+    }
+    return true;
   }
 
   /** Logs why a pizza was rejected, then answers false. A warning, not an error: the order route's error line is the one that pages. */
