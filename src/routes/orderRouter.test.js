@@ -1,6 +1,7 @@
 const request = require('supertest');
 const app = require('../service');
 const config = require('../config.js');
+const pizzaVerifier = require('../pizzaVerifier.js');
 const { randomName, createAdminUser, registerUser } = require('./testHelpers.js');
 
 let adminAuthToken;
@@ -103,6 +104,22 @@ test('create order fails when the factory fails', async () => {
   const orderRes = await request(app).post('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`).send(orderReq);
 
   expect(orderRes.status).toBe(500);
+  expect(orderRes.body).toEqual({ message: 'Failed to fulfill order at factory', followLinkToEndChaos: 'factory-report' });
+});
+
+test('create order fails when the factory pizza is fake', async () => {
+  const { token: dinerAuthToken } = await registerUser();
+  const menuItem = await addMenuItem();
+  const orderReq = orderFor(menuItem);
+
+  // The Factory says yes (200), but the pizza fails verification. afterEach puts back the always-true stand-in.
+  mockFactory(true, { jwt: 'fake-jwt', reportUrl: 'factory-report' });
+  const verifySpy = jest.spyOn(pizzaVerifier, 'verify').mockResolvedValue(false);
+  const orderRes = await request(app).post('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`).send(orderReq);
+
+  expect(verifySpy).toHaveBeenCalledWith('fake-jwt');
+  expect(orderRes.status).toBe(500);
+  // The customer never receives the fake pizza, but does get the chaos link.
   expect(orderRes.body).toEqual({ message: 'Failed to fulfill order at factory', followLinkToEndChaos: 'factory-report' });
 });
 

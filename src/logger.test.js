@@ -2,6 +2,7 @@ const request = require('supertest');
 const app = require('./service');
 const config = require('./config.js');
 const logger = require('./logger.js');
+const pizzaVerifier = require('./pizzaVerifier.js');
 // eslint-disable-next-line no-restricted-syntax -- stubbing DB calls is the only way to force a 500 or skip order setup
 const { DB } = require('./database/database.js');
 const { registerUser } = require('./routes/testHelpers.js');
@@ -142,6 +143,16 @@ describe('factory log', () => {
 
   test('a factory refusal is an error', async () => {
     await orderWith(() => ({ ok: false, json: async () => ({ reportUrl: 'factory-report' }) }));
+    expect(sentLogs('factory')[0].labels.level).toBe('error');
+  });
+
+  test('a fake pizza from the factory is an error', async () => {
+    const verifySpy = jest.spyOn(pizzaVerifier, 'verify').mockResolvedValue(false);
+    try {
+      await orderWith(() => ({ ok: true, json: async () => ({ jwt: 'fake-jwt', reportUrl: 'factory-report' }) }));
+    } finally {
+      verifySpy.mockRestore();
+    }
     expect(sentLogs('factory')[0].labels.level).toBe('error');
   });
 
