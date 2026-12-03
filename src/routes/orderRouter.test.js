@@ -108,7 +108,7 @@ test('create order fails when the factory fails', async () => {
 });
 
 test('create order fails when the factory pizza is fake', async () => {
-  const { token: dinerAuthToken } = await registerUser();
+  const { user: diner, token: dinerAuthToken } = await registerUser();
   const menuItem = await addMenuItem();
   const orderReq = orderFor(menuItem);
 
@@ -117,7 +117,9 @@ test('create order fails when the factory pizza is fake', async () => {
   const verifySpy = jest.spyOn(pizzaVerifier, 'verify').mockResolvedValue(false);
   const orderRes = await request(app).post('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`).send(orderReq);
 
-  expect(verifySpy).toHaveBeenCalledWith('fake-jwt');
+  // Asked about the pizza it got, and which order and diner that pizza must be for.
+  const getRes = await request(app).get('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`);
+  expect(verifySpy).toHaveBeenCalledWith('fake-jwt', { orderId: getRes.body.orders[0].id, dinerId: diner.id });
   expect(orderRes.status).toBe(500);
   // The customer never receives the fake pizza, but does get the chaos link.
   expect(orderRes.body).toEqual({ message: 'Failed to fulfill order at factory', followLinkToEndChaos: 'factory-report' });
