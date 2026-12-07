@@ -94,6 +94,21 @@ test.each([
   expect(res.body.message).toBe('unauthorized');
 });
 
+test('a login token stops working after a day', async () => {
+  const loginRes = await request(app).put('/api/auth').send(testUser);
+  const token = loginRes.body.token;
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const clock = jest.spyOn(Date, 'now');
+
+  clock.mockReturnValue(now + 23 * hour);
+  expect((await request(app).get('/api/user/me').set('Authorization', `Bearer ${token}`)).status).toBe(200);
+
+  clock.mockReturnValue(now + 25 * hour);
+  expect((await request(app).get('/api/user/me').set('Authorization', `Bearer ${token}`)).status).toBe(401);
+  clock.mockRestore();
+});
+
 test('get me fails with a garbage token', async () => {
   const meRes = await request(app).get('/api/user/me').set('Authorization', 'Bearer not-a-jwt');
   expect(meRes.status).toBe(401);
