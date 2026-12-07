@@ -94,17 +94,10 @@ jobs:
           cp Dockerfile dist
           cp -r src/* dist
           cp *.json dist
-          sed -i "s/root/${{ secrets.DB_USERNAME }}/g" dist/config.js
-          sed -i "s/tempdbpassword/${{ secrets.DB_PASSWORD }}/g" dist/config.js
-          sed -i "s/127.0.0.1/${{ secrets.DB_HOSTNAME }}/g" dist/config.js
-
-      - name: Add admin to deployed config
-        env:
-          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-        run: |
-          admin=$(jq -n --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" '{name: "admin", email: $email, password: $password}')
-          echo "module.exports.defaultAdmin = $admin;" >> dist/config.js
+          # config.js holds every secret. The repo is public and artifacts on a public repo are
+          # downloadable by anyone, so it must not travel in the artifact. The deploy job writes it
+          # from the same secrets right before the image build, where it never leaves the runner.
+          rm -f dist/config.js
 
       - name: Update distribution artifact
         uses: actions/upload-artifact@v4
@@ -124,6 +117,46 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: package
+
+      - name: Write config file
+        run: |
+          echo "module.exports = {
+            jwtSecret: '${{ secrets.JWT_SECRET }}',
+            db: {
+              connection: {
+                host: '${{ secrets.DB_HOSTNAME }}',
+                user: '${{ secrets.DB_USERNAME }}',
+                password: '${{ secrets.DB_PASSWORD }}',
+                database: 'pizza',
+                connectTimeout: 60000,
+              },
+              listPerPage: 10,
+            },
+            factory: {
+              url: 'https://pizza-factory.cs329.click',
+              apiKey: '${{ secrets.FACTORY_API_KEY }}',
+            },
+            metrics: {
+              source: 'jwt-pizza-service',
+              endpointUrl: '${{ secrets.METRICS_ENDPOINT_URL }}',
+              apiKey: '${{ secrets.METRICS_API_KEY }}',
+              accountId: '${{ secrets.METRICS_ACCOUNT_ID }}',
+            },
+            logging: {
+              source: 'jwt-pizza-service',
+              endpointUrl: '${{ secrets.LOGGING_ENDPOINT_URL }}',
+              apiKey: '${{ secrets.LOGGING_API_KEY }}',
+              accountId: '${{ secrets.LOGGING_ACCOUNT_ID }}',
+            },
+          };" > config.js
+
+      - name: Add admin to deployed config
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          admin=$(jq -n --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" '{name: "admin", email: $email, password: $password}')
+          echo "module.exports.defaultAdmin = $admin;" >> config.js
 
       - name: Create OIDC token to AWS
         uses: aws-actions/configure-aws-credentials@v4
