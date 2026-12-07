@@ -33,6 +33,11 @@ test('unknown endpoint fails with 404', async () => {
 });
 
 // The frontend runs on another origin, so the browser only lets it read responses that echo that origin back.
+test('responses do not say what server software runs them', async () => {
+  const res = await request(app).get('/');
+  expect(res.headers['x-powered-by']).toBeUndefined();
+});
+
 test('responses allow the caller origin', async () => {
   const res = await request(app).get('/').set('Origin', 'https://pizza.example.com');
   expect(res.headers['access-control-allow-origin']).toBe('https://pizza.example.com');
