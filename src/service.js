@@ -22,6 +22,8 @@ const metrics = require('./metrics.js');
 const logger = require('./logger.js');
 
 const app = express();
+// Behind the AWS load balancer: take the client's address from the X-Forwarded-For it adds, not the balancer's own (login rate limit).
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(logger.httpLogger);
 app.use(metrics.requestTracker);

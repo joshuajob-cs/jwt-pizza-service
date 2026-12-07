@@ -8,6 +8,7 @@
  * which kills the token even though its signature is still valid.
  */
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const config = require('../config.js');
 const { asyncHandler } = require('../endpointHelper.js');
@@ -107,10 +108,23 @@ authRouter.post(
 /**
  * [PUT] /api/auth - log in an existing user.
  * Body: `{ email, password }`. Returns `{ user, token }`. 404 'unknown user' on a wrong email or password.
+ * 429 after 10 failed logins from one address in 15 minutes (loginLimiter).
  * SQL (DB.getUser, then setAuth): SELECT user by email, SELECT userRole by userId, INSERT INTO auth.
  */
+/**
+ * Slows password guessing: after 10 failed logins (any 4xx/5xx) from one client address in 15 minutes, every login from
+ * that address gets a 429 until the window ends. Successful logins don't count, so real users and load tests aren't blocked.
+ */
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  message: { message: 'too many login attempts, try again later' },
+});
+
 authRouter.put(
   '/',
+  loginLimiter,
   metrics.authTracker,
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;

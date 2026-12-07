@@ -76,7 +76,7 @@ deployService.sh      scp/ssh deploy to an EC2 host running pm2 (deliverable 1/2
 | GET | `/` | — | welcome + version |
 | GET | `/api/docs` | — | generated from router `.docs` |
 | POST | `/api/auth` | — | register (always role `diner`) |
-| PUT | `/api/auth` | — | login |
+| PUT | `/api/auth` | — | login; 429 after 10 failures per client address in 15 min |
 | DELETE | `/api/auth` | ✓ | logout |
 | GET | `/api/user/me` | ✓ | returns `req.user` |
 | PUT | `/api/user/:userId` | ✓ | self or admin; re-issues token |
