@@ -29,6 +29,21 @@ test('login fails with a wrong password', async () => {
   expect(loginRes.body.message).toBe('unknown user');
 });
 
+test('login is blocked after too many wrong passwords from one address', async () => {
+  // Its own made-up client address (behind the load balancer, X-Forwarded-For is the caller), so no other test shares its count.
+  const login = (password) => request(app).put('/api/auth').set('X-Forwarded-For', '203.0.113.7').send({ email: testUser.email, password });
+  for (let i = 0; i < 10; i++) {
+    expect((await login('wrong')).status).toBe(404);
+  }
+
+  const blockedRes = await login(testUser.password);
+  expect(blockedRes.status).toBe(429);
+  expect(blockedRes.body.message).toBe('too many login attempts, try again later');
+
+  const otherAddressRes = await request(app).put('/api/auth').set('X-Forwarded-For', '203.0.113.8').send(testUser);
+  expect(otherAddressRes.status).toBe(200);
+});
+
 test('logout', async () => {
   const loginRes = await request(app).put('/api/auth').send(testUser);
   const token = loginRes.body.token;
