@@ -169,8 +169,10 @@ flag them.
    admin only now.
 2. ~~SQL injection in `DB.updateUser`~~ — fixed in the deliverable 9 regrade: values are `?` params now, which also
    keeps the password hash out of the db log.
-3. ~~`DB.updateUser` re-read with `getUser(email, password)` and broke on a name-only update~~ —
-   fixed: it now re-reads by id. It still changes email/password without asking for the current password.
+3. ~~`DB.updateUser` re-read with `getUser(email, password)`, which skipped the password check on an
+   empty password — so a login with no password logged in as anyone~~ — fixed in deliverable 12:
+   `getUser` always requires a password, and `updateUser` re-reads with the new `getUserById`. It still
+   changes email/password without asking for the current password.
 4. ~~Stack traces leaked to clients from the error handler in `service.js`~~ — fixed in deliverable 9: the stack goes to
    the Grafana exception log instead.
 5. ~~`DELETE /api/user/:userId` and `GET /api/user` were stubs~~ — built in deliverable 5 (TDD), admin only.

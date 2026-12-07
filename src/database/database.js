@@ -100,8 +100,9 @@ class DB {
    * Looks up a user by email, checks the password, and attaches their roles. Used by login.
    * SQL: SELECT * FROM user WHERE email=?
    *      SELECT * FROM userRole WHERE userId=?
-   * The password is checked with bcrypt.compare against the stored hash. If `password` is empty the check
-   * is skipped entirely (updateUser relies on this).
+   * The password is checked with bcrypt.compare against the stored hash. A missing or empty password is
+   * rejected as 'unknown user' — this is the only password-checking path, so it can never be bypassed by
+   * omitting the field. Internal re-reads that already trust the caller use getUserById instead.
    * @param {string} email
    * @param {string} [password]
    * @returns {Promise<object>} `{ id, name, email, roles: [{ role, objectId }] }` with password removed
@@ -112,7 +113,37 @@ class DB {
     try {
       const userResult = await this.query(connection, `SELECT * FROM user WHERE email=?`, [email]);
       const user = userResult[0];
-      if (!user || (password && !(await bcrypt.compare(password, user.password)))) {
+      if (!user || !password || !(await bcrypt.compare(password, user.password))) {
+        throw new StatusCodeError('unknown user', 404);
+      }
+
+      const roleResult = await this.query(connection, `SELECT * FROM userRole WHERE userId=?`, [user.id]);
+      const roles = roleResult.map((r) => {
+        return { objectId: r.objectId || undefined, role: r.role };
+      });
+
+      return { ...user, roles, password: undefined };
+    } finally {
+      connection.end();
+    }
+  }
+
+  /**
+   * Looks up a user by their id and attaches their roles. The id is a trusted primary key, not a
+   * credential, so there is no password check — this is the internal re-read updateUser uses after a
+   * change, and it is never reachable from a login. getUser stays the only password-checking path.
+   * SQL: SELECT * FROM user WHERE id=?
+   *      SELECT * FROM userRole WHERE userId=?
+   * @param {number} userId
+   * @returns {Promise<object>} `{ id, name, email, roles: [{ role, objectId }] }` with password removed
+   * @throws {StatusCodeError} 404 'unknown user' when the id doesn't exist
+   */
+  async getUserById(userId) {
+    const connection = await this.getConnection();
+    try {
+      const userResult = await this.query(connection, `SELECT * FROM user WHERE id=?`, [userId]);
+      const user = userResult[0];
+      if (!user) {
         throw new StatusCodeError('unknown user', 404);
       }
 
@@ -194,11 +225,7 @@ class DB {
       if (columns.length > 0) {
         await this.query(connection, `UPDATE user SET ${columns.join(', ')} WHERE id=?`, [...params, userId]);
       }
-      const [current] = await this.query(connection, `SELECT email FROM user WHERE id=?`, [userId]);
-      if (!current) {
-        throw new StatusCodeError('unknown user', 404);
-      }
-      return this.getUser(current.email);
+      return this.getUserById(userId);
     } finally {
       connection.end();
     }
