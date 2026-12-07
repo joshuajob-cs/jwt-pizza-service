@@ -192,6 +192,28 @@ test('delete franchise', async () => {
   expect(listRes.body.franchises).toEqual([]);
 });
 
+test('delete franchise fails without a login', async () => {
+  const franchise = await createFranchise([adminUser]);
+
+  const deleteRes = await request(app).delete(`/api/franchise/${franchise.id}`);
+  expect(deleteRes.status).toBe(401);
+
+  const listRes = await request(app).get(`/api/franchise?name=${franchise.name}`);
+  expect(listRes.body.franchises).toHaveLength(1);
+});
+
+test('delete franchise fails for a non-admin', async () => {
+  const { user: owner, token: ownerAuthToken } = await registerUser();
+  const franchise = await createFranchise([owner]);
+
+  const deleteRes = await request(app).delete(`/api/franchise/${franchise.id}`).set('Authorization', `Bearer ${ownerAuthToken}`);
+  expect(deleteRes.status).toBe(403);
+  expect(deleteRes.body.message).toBe('unable to delete a franchise');
+
+  const listRes = await request(app).get(`/api/franchise?name=${franchise.name}`);
+  expect(listRes.body.franchises).toHaveLength(1);
+});
+
 /** Creates a franchise as the admin, with `admins` (users with an email) as its franchisees. Returns it with its id. */
 async function createFranchise(admins, name = randomName()) {
   const franchise = { name, admins: admins.map((admin) => ({ email: admin.email })) };
