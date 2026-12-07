@@ -151,11 +151,12 @@ authRouter.delete(
 /**
  * Creates a JWT for the user and records it as logged in.
  * The whole user object (id, name, email, roles) becomes the token payload.
+ * The token expires after a day, so a stolen one stops working even if its owner never logs out.
  * @param {{id: number}} user
  * @returns {Promise<string>} the signed token to send to the client
  */
 async function setAuth(user) {
-  const token = jwt.sign(user, config.jwtSecret);
+  const token = jwt.sign(user, config.jwtSecret, { expiresIn: '1d' });
   await DB.loginUser(user.id, token);
   return token;
 }

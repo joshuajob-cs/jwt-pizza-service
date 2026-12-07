@@ -178,7 +178,7 @@ flag them.
 7. ~~`initializeDatabase` did not await adding the default admin~~ — fixed: `DB.initialized` waits for it, and the
    admin now comes from `config.defaultAdmin` (none if unset), so a deployment never gets the public `a@jwt.com` / `admin`.
 8. `version.json` ships as `00010101.010101` — a placeholder; CI stamps the real value.
-9. **Tokens never expire** — `setAuth` calls `jwt.sign` with no `expiresIn`, so a token is valid until logout.
+9. ~~Tokens never expired~~ — fixed in deliverable 12: `setAuth` signs with `expiresIn: '1d'`.
 
 ---
 
