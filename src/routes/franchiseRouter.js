@@ -124,15 +124,17 @@ franchiseRouter.post(
 // deleteFranchise
 /**
  * [DELETE] /api/franchise/:franchiseId - delete a franchise, its stores, and its franchisee roles.
+ * Admin only: 401 without a login, 403 for anyone else.
  * SQL (one transaction): DELETE FROM store, DELETE FROM userRole, DELETE FROM franchise.
- *
- * NOTE: unlike every other write route here, this one has no authenticateToken and no admin check,
- * so any caller, even one who isn't logged in, can delete a franchise. The docs array above claims it
- * requires auth.
  */
 franchiseRouter.delete(
   '/:franchiseId',
+  authRouter.authenticateToken,
   asyncHandler(async (req, res) => {
+    if (!req.user.isRole(Role.Admin)) {
+      throw new StatusCodeError('unable to delete a franchise', 403);
+    }
+
     const franchiseId = Number(req.params.franchiseId);
     await DB.deleteFranchise(franchiseId);
     res.json({ message: 'franchise deleted' });

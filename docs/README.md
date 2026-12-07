@@ -135,7 +135,7 @@ Every endpoint also appears in its router's `.docs` array, which `GET /api/docs`
 | GET | `/api/franchise` | franchiseRouter | — | `getFranchises` |
 | GET | `/api/franchise/:userId` | franchiseRouter | login, self or admin | `getUserFranchises` |
 | POST | `/api/franchise` | franchiseRouter | admin | `createFranchise` |
-| DELETE | `/api/franchise/:franchiseId` | franchiseRouter | ⚠️ nothing checked | `deleteFranchise` |
+| DELETE | `/api/franchise/:franchiseId` | franchiseRouter | admin | `deleteFranchise` |
 | POST | `/api/franchise/:franchiseId/store` | franchiseRouter | admin or franchise admin | `getFranchise`, `createStore` |
 | DELETE | `/api/franchise/:franchiseId/store/:storeId` | franchiseRouter | admin or franchise admin | `getFranchise`, `deleteStore` |
 

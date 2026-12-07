@@ -89,7 +89,7 @@ deployService.sh      scp/ssh deploy to an EC2 host running pm2 (deliverable 1/2
 | GET | `/api/franchise` | — | `?page&limit&name` (`*` → SQL `%`) |
 | GET | `/api/franchise/:userId` | ✓ | self or admin, else 403 |
 | POST | `/api/franchise` | ✓ admin | |
-| DELETE | `/api/franchise/:franchiseId` | **none** | see Known issues |
+| DELETE | `/api/franchise/:franchiseId` | ✓ admin | |
 | POST | `/api/franchise/:franchiseId/store` | ✓ admin or franchise admin | |
 | DELETE | `/api/franchise/:franchiseId/store/:storeId` | ✓ admin or franchise admin | |
 
@@ -165,8 +165,8 @@ These are largely *deliberate* — the course has you find and fix them in testi
 penetration-testing deliverables. Don't silently "fix" them unless the task calls for it, but do
 flag them.
 
-1. **`DELETE /api/franchise/:franchiseId` has no `authenticateToken` and no admin check** —
-   [franchiseRouter.js:97-104](src/routes/franchiseRouter.js#L97-L104). Anyone can delete a franchise.
+1. ~~`DELETE /api/franchise/:franchiseId` had no `authenticateToken` and no admin check~~ — fixed in deliverable 12:
+   admin only now.
 2. ~~SQL injection in `DB.updateUser`~~ — fixed in the deliverable 9 regrade: values are `?` params now, which also
    keeps the password hash out of the db log.
 3. ~~`DB.updateUser` re-read with `getUser(email, password)` and broke on a name-only update~~ —
