@@ -24,6 +24,8 @@ const logger = require('./logger.js');
 const app = express();
 // Behind the AWS load balancer: take the client's address from the X-Forwarded-For it adds, not the balancer's own (login rate limit).
 app.set('trust proxy', 1);
+// Don't advertise Express in every response: it tells an attacker which known exploits to try.
+app.disable('x-powered-by');
 app.use(express.json());
 app.use(logger.httpLogger);
 app.use(metrics.requestTracker);
