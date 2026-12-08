@@ -100,7 +100,7 @@ orderRouter.get(
  * Body: `{ franchiseId, storeId, items: [{ menuId, description, price }] }`.
  *
  * Steps:
- *   1. Save the order (DB.addDinerOrder: INSERT dinerOrder, then per item SELECT menu id + INSERT orderItem).
+ *   1. Save the order (DB.addDinerOrder: INSERT dinerOrder, then per item SELECT the menu item + INSERT orderItem).
  *   2. POST the diner and order to the Factory at `${config.factory.url}/api/order`, authenticating with
  *      this service's factory API key (not the user's token).
  *   3. The Factory returns a signed pizza JWT; check its signature and that it is this order's (pizzaVerifier), then send
@@ -108,7 +108,7 @@ orderRouter.get(
  * If the Factory fails, or its pizza fails verification, respond 500. The order row stays saved anyway.
  * `followLinkToEndChaos` is the Factory's report URL, used in the chaos-testing deliverable.
  *
- * NOTE: item prices come from the request body as sent by the client; they aren't looked up from the menu.
+ * Item prices and descriptions are looked up from the menu by menuId; the ones the client sends are ignored.
  */
 orderRouter.post(
   '/',

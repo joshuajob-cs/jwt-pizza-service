@@ -348,8 +348,11 @@ class DB {
   /**
    * Saves a new order and its items. Called by POST /api/order before the Factory is contacted.
    * SQL: INSERT INTO dinerOrder (dinerId, franchiseId, storeId, date) VALUES (?, ?, ?, now())
-   *      SELECT id FROM menu WHERE id=?   (per item, via getID; throws if the menu item doesn't exist)
+   *      SELECT id, title, price FROM menu WHERE id=?   (per item; throws 'No ID found' if the menu item doesn't exist)
    *      INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)   (per item)
+   * Each item's price and description (the pizza's title) are taken from the menu, never from the client. When the
+   * client sent a different price, a warn line (type order) records it, since only a tampered request can do that.
+   * The returned order carries the menu's items, so the response and the Factory see what was actually charged.
    * @param {{id: number}} user - the diner
    * @param {{franchiseId: number, storeId: number, items: Array<{menuId, description, price}>}} order
    * @returns {Promise<object>} the order plus its new `id`
@@ -359,11 +362,20 @@ class DB {
     try {
       const orderResult = await this.query(connection, `INSERT INTO dinerOrder (dinerId, franchiseId, storeId, date) VALUES (?, ?, ?, now())`, [user.id, order.franchiseId, order.storeId]);
       const orderId = orderResult.insertId;
+      const items = [];
       for (const item of order.items) {
-        const menuId = await this.getID(connection, 'id', item.menuId, 'menu');
-        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, menuId, item.description, item.price]);
+        // Price and title come from the menu; the client's copies are ignored, so an edited price can't change what is charged.
+        const [menuItem] = await this.query(connection, `SELECT id, title, price FROM menu WHERE id=?`, [item.menuId]);
+        if (!menuItem) {
+          throw new Error('No ID found');
+        }
+        if (item.price !== menuItem.price) {
+          logger.log('warn', 'order', { dinerId: user.id, menuId: menuItem.id, sentPrice: item.price, menuPrice: menuItem.price });
+        }
+        await this.query(connection, `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`, [orderId, menuItem.id, menuItem.title, menuItem.price]);
+        items.push({ menuId: menuItem.id, description: menuItem.title, price: menuItem.price });
       }
-      return { ...order, id: orderId };
+      return { ...order, items, id: orderId };
     } finally {
       connection.end();
     }
