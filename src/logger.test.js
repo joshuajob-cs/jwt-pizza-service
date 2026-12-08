@@ -57,9 +57,9 @@ test('emails never reach Grafana; userId identifies the user instead', async () 
 });
 
 test('password hash never reaches the db log', async () => {
-  const { user, token } = await registerUser();
+  const { user, token, password } = await registerUser();
   fetchMock.mockClear();
-  await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ password: 'new-password' });
+  await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ password: 'new-password', currentPassword: password });
   const sqls = sentLogs('db').map(({ data }) => data.sql);
   expect(sqls.some((sql) => sql.startsWith('UPDATE user'))).toBe(true);
   // Every bcrypt hash starts $2a$/$2b$/$2y$.
