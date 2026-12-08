@@ -57,7 +57,10 @@ test('changing your own email or password needs the current password', async () 
   expect(noPw.body.message).toBe('incorrect password');
 
   // Wrong current password.
-  const wrongPw = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ email: randomName() + '@test.com', currentPassword: 'notit' });
+  const wrongPw = await request(app)
+    .put(`/api/user/${user.id}`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ email: randomName() + '@test.com', currentPassword: 'notit' });
   expect(wrongPw.status).toBe(403);
   expect(wrongPw.body.message).toBe('incorrect password');
 });
