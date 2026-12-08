@@ -201,6 +201,8 @@ class DB {
   /**
    * Updates whichever of name, email, and password were provided, then re-reads the user.
    * SQL: UPDATE user SET name=?, email=?, password=? WHERE id=? (only the columns that were provided)
+   * A password change also deletes every auth row for the user (DELETE FROM auth WHERE userId=?),
+   * so all existing tokens stop working; the route then issues a fresh one for the caller.
    * Re-reads by id (not by the email sent), so an update without an email still works.
    * @returns {Promise<object>} the updated user, as getUser returns it
    */
@@ -224,6 +226,11 @@ class DB {
       }
       if (columns.length > 0) {
         await this.query(connection, `UPDATE user SET ${columns.join(', ')} WHERE id=?`, [...params, userId]);
+      }
+      // A new password ends every existing session. The route issues a fresh token right after, so the
+      // caller stays logged in, but any other token — including one an attacker stole — stops working.
+      if (password) {
+        await this.query(connection, `DELETE FROM auth WHERE userId=?`, [userId]);
       }
       return this.getUserById(userId);
     } finally {

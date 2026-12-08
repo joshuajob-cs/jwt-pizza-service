@@ -61,9 +61,10 @@ userRouter.get(
 // updateUser
 /**
  * [PUT] /api/user/:userId - change a user's name, email, and/or password, then issue a fresh token.
- * Requires auth; allowed for yourself or an admin (403 otherwise). Body: `{ name, email, password }`.
- * Returns `{ user, token }`.
- * NOTE: see DB.updateUser; it builds its SQL by pasting values into the string.
+ * Requires auth; allowed for yourself or an admin (403 'unauthorized' otherwise). Body:
+ * `{ name, email, password, currentPassword }`. Changing your own email or password requires
+ * `currentPassword` to match (403 'incorrect password' otherwise); an admin editing another user
+ * does not. Returns `{ user, token }`.
  */
 userRouter.put(
   '/:userId',
@@ -74,6 +75,18 @@ userRouter.put(
     const user = req.user;
     if (user.id !== userId && !user.isRole(Role.Admin)) {
       return res.status(403).json({ message: 'unauthorized' });
+    }
+
+    // Re-authenticate before a self-service email or password change: a token alone shouldn't let
+    // someone take over the account it belongs to. Only a real change counts — the edit form resends
+    // the unchanged email every time — so this triggers on a new password or a different email. An
+    // admin editing another user is already past the check above and doesn't know that user's password.
+    if (user.id === userId && (password || (email && email !== user.email))) {
+      try {
+        await DB.getUser(user.email, req.body.currentPassword);
+      } catch {
+        return res.status(403).json({ message: 'incorrect password' });
+      }
     }
 
     const updatedUser = await DB.updateUser(userId, name, email, password);
