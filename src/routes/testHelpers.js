@@ -23,11 +23,11 @@ async function createAdminUser() {
   return { ...user, password: 'toomanysecrets' };
 }
 
-/** Registers a new diner through the API. Returns `{ user, token }`; user has id, name, and email. */
+/** Registers a new diner through the API. Returns `{ user, token, password }`; user has id, name, and email. */
 async function registerUser() {
   const newUser = { name: randomName(), email: randomName() + '@test.com', password: 'a' };
   const registerRes = await request(app).post('/api/auth').send(newUser);
-  return registerRes.body;
+  return { ...registerRes.body, password: newUser.password };
 }
 
 module.exports = { randomName, createAdminUser, registerUser };

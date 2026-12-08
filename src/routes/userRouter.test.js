@@ -11,8 +11,8 @@ test('get me', async () => {
 });
 
 test('update user', async () => {
-  const { user, token } = await registerUser();
-  const changes = { name: randomName(), email: randomName() + '@test.com', password: 'b' };
+  const { user, token, password } = await registerUser();
+  const changes = { name: randomName(), email: randomName() + '@test.com', password: 'b', currentPassword: password };
 
   const updateRes = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send(changes);
   expect(updateRes.status).toBe(200);
@@ -46,6 +46,54 @@ test('update user by an admin', async () => {
   const updateRes = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${loginRes.body.token}`).send({ name: newName });
   expect(updateRes.status).toBe(200);
   expect(updateRes.body.user).toMatchObject({ id: user.id, name: newName, email: user.email });
+});
+
+test('changing your own email or password needs the current password', async () => {
+  const { user, token } = await registerUser();
+
+  // No current password at all.
+  const noPw = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ password: 'b' });
+  expect(noPw.status).toBe(403);
+  expect(noPw.body.message).toBe('incorrect password');
+
+  // Wrong current password.
+  const wrongPw = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ email: randomName() + '@test.com', currentPassword: 'notit' });
+  expect(wrongPw.status).toBe(403);
+  expect(wrongPw.body.message).toBe('incorrect password');
+});
+
+test('changing your password ends your other sessions', async () => {
+  const { user, token: stolenToken, password } = await registerUser();
+  // The real owner logs in again (a second session) and changes their password to recover the account.
+  const secondLogin = await request(app).put('/api/auth').send({ email: user.email, password });
+  const ownerSession = secondLogin.body.token;
+
+  const updateRes = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${ownerSession}`).send({ password: 'newpw', currentPassword: password });
+  expect(updateRes.status).toBe(200);
+
+  // The token stolen before the change is now dead.
+  const stolenRes = await request(app).get('/api/user/me').set('Authorization', `Bearer ${stolenToken}`);
+  expect(stolenRes.status).toBe(401);
+
+  // The fresh token the update returned still works, so the owner stays logged in.
+  const newRes = await request(app).get('/api/user/me').set('Authorization', `Bearer ${updateRes.body.token}`);
+  expect(newRes.status).toBe(200);
+});
+
+test('changing only your name does not need the current password', async () => {
+  const { user, token } = await registerUser();
+
+  const res = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${token}`).send({ name: randomName() });
+  expect(res.status).toBe(200);
+});
+
+test('an admin changes another user without that user password', async () => {
+  const { user } = await registerUser();
+  const admin = await createAdminUser();
+  const loginRes = await request(app).put('/api/auth').send(admin);
+
+  const res = await request(app).put(`/api/user/${user.id}`).set('Authorization', `Bearer ${loginRes.body.token}`).send({ password: 'reset-by-admin' });
+  expect(res.status).toBe(200);
 });
 
 test('update user fails for another user', async () => {
