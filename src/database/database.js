@@ -18,6 +18,10 @@ const { StatusCodeError } = require('../endpointHelper.js');
 const { Role } = require('../model/model.js');
 const dbModel = require('./dbModel.js');
 
+// getUser compares against this when the email is unknown, so every login costs one bcrypt and the response time can't
+// reveal which emails have accounts. Same cost (10) as real hashes; no password matches it.
+const dummyHash = bcrypt.hashSync(Math.random().toString(36), 10);
+
 class DB {
   /**
    * Starts creating the database and tables. Every query waits on `tablesReady`; `initialized` waits for the
@@ -102,7 +106,8 @@ class DB {
    *      SELECT * FROM userRole WHERE userId=?
    * The password is checked with bcrypt.compare against the stored hash. A missing or empty password is
    * rejected as 'unknown user' — this is the only password-checking path, so it can never be bypassed by
-   * omitting the field. Internal re-reads that already trust the caller use getUserById instead.
+   * omitting the field. An unknown email is still compared against a dummy hash, so it takes as long as a wrong
+   * password and login timing can't be used to find which emails exist. Internal re-reads that already trust the caller use getUserById instead.
    * @param {string} email
    * @param {string} [password]
    * @returns {Promise<object>} `{ id, name, email, roles: [{ role, objectId }] }` with password removed
@@ -113,7 +118,8 @@ class DB {
     try {
       const userResult = await this.query(connection, `SELECT * FROM user WHERE email=?`, [email]);
       const user = userResult[0];
-      if (!user || !password || !(await bcrypt.compare(password, user.password))) {
+      const passwordMatches = password && (await bcrypt.compare(password, user ? user.password : dummyHash));
+      if (!user || !passwordMatches) {
         throw new StatusCodeError('unknown user', 404);
       }
 
