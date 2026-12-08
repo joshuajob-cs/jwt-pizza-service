@@ -1,6 +1,5 @@
 const request = require('supertest');
 const app = require('./service');
-const config = require('./config.js');
 const version = require('./version.json');
 
 // Exact on purpose: the ⓻ grader and the AWS ECS exercise check for this message word for word.
@@ -14,7 +13,8 @@ test('get docs', async () => {
   const res = await request(app).get('/api/docs');
   expect(res.status).toBe(200);
   expect(res.body.version).toBe(version.version);
-  expect(res.body.config).toEqual({ factory: config.factory.url, db: config.db.connection.host });
+  // No config block: it gave anyone the database's hostname.
+  expect(res.body.config).toBeUndefined();
   // One entry from each router, so a router dropped from the list is caught.
   expect(res.body.endpoints).toEqual(
     expect.arrayContaining([
