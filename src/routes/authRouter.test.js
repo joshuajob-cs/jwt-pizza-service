@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
 const request = require('supertest');
 const app = require('../service');
 
@@ -33,6 +34,19 @@ test('login fails when the password is missing', async () => {
   const loginRes = await request(app).put('/api/auth').send({ email: testUser.email });
   expect(loginRes.status).toBe(404);
   expect(loginRes.body.message).toBe('unknown user');
+});
+
+test('login with an unknown email still checks a password hash', async () => {
+  // If an unknown email skipped bcrypt, it would answer measurably faster than a real one, and the speed would reveal which emails exist.
+  const compare = jest.spyOn(bcrypt, 'compare');
+  const loginRes = await request(app)
+    .put('/api/auth')
+    .set('X-Forwarded-For', '203.0.113.8')
+    .send({ email: 'nobody-' + testUser.email, password: 'a' });
+  expect(loginRes.status).toBe(404);
+  expect(loginRes.body.message).toBe('unknown user');
+  expect(compare).toHaveBeenCalledTimes(1);
+  compare.mockRestore();
 });
 
 test('login is blocked after too many wrong passwords from one address', async () => {
