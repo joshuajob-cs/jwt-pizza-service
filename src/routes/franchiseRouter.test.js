@@ -227,15 +227,20 @@ async function createStore(franchiseId, authToken) {
   return createRes.body;
 }
 
-/** A new diner orders one pizza per price at this store. The Factory is mocked, so no network call is made. */
+/**
+ * A new diner orders one pizza per price at this store. Each price gets its own menu item, because the service charges
+ * the menu's price, not the one sent. The Factory is mocked, so no network call is made.
+ */
 async function placeOrder(franchiseId, storeId, prices) {
   const { token: dinerAuthToken } = await registerUser();
-  const menuItem = { title: randomName(), description: 'test pizza', image: 'pizza1.png', price: 0.001 };
-  const menuRes = await request(app).put('/api/order/menu').set('Authorization', `Bearer ${adminAuthToken}`).send(menuItem);
-  const menuId = menuRes.body.find((item) => item.title === menuItem.title).id;
+  const items = [];
+  for (const price of prices) {
+    const menuItem = { title: randomName(), description: 'test pizza', image: 'pizza1.png', price };
+    const menuRes = await request(app).put('/api/order/menu').set('Authorization', `Bearer ${adminAuthToken}`).send(menuItem);
+    items.push({ menuId: menuRes.body.find((item) => item.title === menuItem.title).id, description: menuItem.title, price });
+  }
 
   const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ jwt: 'factory-jwt', reportUrl: 'factory-report' }) });
-  const items = prices.map((price) => ({ menuId, description: menuItem.title, price }));
   await request(app).post('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`).send({ franchiseId, storeId, items });
   fetchSpy.mockRestore();
 }

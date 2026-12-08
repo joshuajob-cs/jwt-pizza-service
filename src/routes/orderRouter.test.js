@@ -2,6 +2,7 @@ const request = require('supertest');
 const app = require('../service');
 const config = require('../config.js');
 const pizzaVerifier = require('../pizzaVerifier.js');
+const logger = require('../logger.js');
 const { randomName, createAdminUser, registerUser } = require('./testHelpers.js');
 
 let adminAuthToken;
@@ -93,6 +94,26 @@ test('create order', async () => {
   // The response alone could be echoed back without saving; reading it back proves it was stored.
   const getRes = await request(app).get('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`);
   expect(getRes.body.orders.map((order) => order.id)).toEqual([orderRes.body.order.id]);
+});
+
+test('create order charges the menu price, not the price the client sent', async () => {
+  const { user: diner, token: dinerAuthToken } = await registerUser();
+  const menuItem = await addMenuItem();
+  const tampered = orderFor(menuItem);
+  tampered.items[0] = { ...tampered.items[0], price: 0, description: 'free pizza' };
+
+  mockFactory(true, { jwt: 'factory-jwt', reportUrl: 'factory-report' });
+  const logSpy = jest.spyOn(logger, 'log');
+  const orderRes = await request(app).post('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`).send(tampered);
+
+  // The order goes through, at the menu's price and title.
+  expect(orderRes.status).toBe(200);
+  expect(orderRes.body.order).toEqual({ ...orderFor(menuItem), id: expect.any(Number) });
+  const getRes = await request(app).get('/api/order').set('Authorization', `Bearer ${dinerAuthToken}`);
+  expect(getRes.body.orders[0].items).toEqual([expect.objectContaining({ menuId: menuItem.id, description: menuItem.title, price: menuItem.price })]);
+
+  // The tampering leaves a trace.
+  expect(logSpy).toHaveBeenCalledWith('warn', 'order', { dinerId: diner.id, menuId: menuItem.id, sentPrice: 0, menuPrice: menuItem.price });
 });
 
 test('create order fails when the factory fails', async () => {
